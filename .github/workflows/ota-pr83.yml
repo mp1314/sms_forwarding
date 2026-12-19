@@ -1,0 +1,35 @@
+name: Package PR 83 OTA
+
+on:
+  push:
+    branches: ['build/ota-pr83-4063452']
+
+permissions:
+  contents: read
+
+jobs:
+  ota:
+    if: github.repository == 'mp1314/sms_forwarding'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 4063452ef39a1a33ada4b469d0468911292ea7ab
+          persist-credentials: false
+      - name: Build ESP32-C3 OTA image
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "4063452ef39a1a33ada4b469d0468911292ea7ab"
+          docker run --rm -v "$PWD:/project" -w /project/idf \
+            -e IDF_TARGET=esp32c3 -e PROJECT_VER="$(date -u +%Y%m%d.%H%M)" \
+            espressif/idf:v6.1.1 /bin/bash -lc 'idf.py build && python -m esptool --chip esp32c3 image-info build/sms_forwarder.bin'
+          cp idf/build/sms_forwarder.bin sms_forwarder-ota.bin
+          test "$(stat -c %s sms_forwarder-ota.bin)" -le $((0x1F0000))
+          sha256sum sms_forwarder-ota.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sms-forwarder-ota-4063452
+          path: sms_forwarder-ota.bin
+          if-no-files-found: error
+          retention-days: 7
